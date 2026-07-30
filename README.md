@@ -5,12 +5,11 @@ A collection of Flipper Zero applications (FAPs), built with
 
 All apps build and run against **firmware 1.4.3 / API 87.1**, verified on hardware.
 
-[![Build FAPs](https://github.com/erickZatlas/flipper-apps/actions/workflows/build.yml/badge.svg)](https://github.com/erickZatlas/flipper-apps/actions/workflows/build.yml)
-
 ## Apps
 
 | App | What it does | Status |
 | --- | --- | --- |
+| [`bbq`](apps/bbq) | Two-probe barbecue monitor — target alarms, stall detection, CSV logging | Working, needs DS18B20 probes |
 | [`coffee_roast`](apps/coffee_roast) | Popcorn-popper roast monitor — K-type probe, rate of rise, development time ratio, CSV logging | Working, needs a MAX31855 |
 | [`marquee`](apps/marquee) | Scrolling marquee message, tuned for this LCD's slow pixel response | Working |
 | [`tv_remote`](apps/tv_remote) | Maps the Flipper's D-pad to any TV's navigation buttons via a saved `.ir` remote | Working, needs a learned remote |
@@ -29,9 +28,10 @@ ufbt cli          # attach to the Flipper serial console
 ```
 
 `ufbt` fetches the SDK matching your firmware channel, so build against the
-release channel if your Flipper runs a release build. CI builds every app
-against both `release` and `dev` so an API bump that breaks something surfaces
-there rather than on the device.
+release channel if your Flipper runs a release build.
+
+There is no CI. After a firmware update, rebuild each app before relying on it —
+an API bump can break a build (see the porting notes below).
 
 ## Repository layout
 
@@ -40,7 +40,6 @@ apps/<name>/          one ufbt project per app
   application.fam     app manifest
   <name>.c            source
   README.md           per-app docs
-.github/workflows/    matrix build over every app x SDK channel
 ```
 
 The repo root doubles as a local Flipper workspace. `tools/` (qFlipper),
