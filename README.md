@@ -11,6 +11,7 @@ All apps build and run against **firmware 1.4.3 / API 87.1**, verified on hardwa
 
 | App | What it does | Status |
 | --- | --- | --- |
+| [`bbq`](apps/bbq) | Two-probe barbecue monitor — target alarms, stall detection, CSV logging | Working, needs DS18B20 probes |
 | [`coffee_roast`](apps/coffee_roast) | Popcorn-popper roast monitor — K-type probe, rate of rise, development time ratio, CSV logging | Working, needs a MAX31855 |
 | [`marquee`](apps/marquee) | Scrolling marquee message, tuned for this LCD's slow pixel response | Working |
 | [`tv_remote`](apps/tv_remote) | Maps the Flipper's D-pad to any TV's navigation buttons via a saved `.ir` remote | Working, needs a learned remote |

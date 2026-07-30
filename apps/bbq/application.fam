@@ -1,0 +1,16 @@
+# For details & more options, see documentation/AppManifests.md in firmware repo
+
+App(
+    appid="bbq",
+    name="BBQ Monitor",
+    apptype=FlipperAppType.EXTERNAL,
+    entry_point="bbq_app",
+    stack_size=4 * 1024,
+    fap_category="Tools",
+    fap_version="0.1",
+    fap_icon="bbq.png",  # 10x10 1-bit PNG
+    fap_description="Two-probe barbecue monitor with target alarms and CSV logging",
+    fap_author="Erick Santana",
+    fap_weburl="https://github.com/erickZatlas/flipper-apps",
+    fap_icon_assets="images",
+)
