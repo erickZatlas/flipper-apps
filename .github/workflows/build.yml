@@ -1,40 +1,56 @@
-name: "FAP: Build for multiple SDK sources"
-# This will build your app for dev and release channels on GitHub. 
-# It will also build your app every day to make sure it's up to date with the latest SDK changes.
-# See https://github.com/marketplace/actions/build-flipper-application-package-fap for more information
+name: Build FAPs
+
+# Builds every app in apps/ against the release and dev SDK channels, so a
+# firmware API bump that breaks an app shows up here rather than on the device.
+# The daily run catches upstream SDK changes even when nothing is pushed.
 
 on:
   push:
     branches:
       - main
   pull_request:
-  schedule: 
-    # do a build every day
+  schedule:
     - cron: "1 1 * * *"
+  workflow_dispatch:
 
 jobs:
-  ufbt-build:
+  build:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
-        include:
-          - name: dev channel
-            sdk-channel: dev
-          - name: release channel
-            sdk-channel: release
-          # You can add unofficial channels here. See ufbt action docs for more info.
-    name: 'ufbt: Build for ${{ matrix.name }}'
+        app:
+          - coffee_roast
+          - marquee
+          - tv_remote
+        sdk-channel:
+          - release
+          - dev
+    name: "${{ matrix.app }} (${{ matrix.sdk-channel }})"
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Build with ufbt
-        uses: flipperdevices/flipperzero-ufbt-action@v0.1
-        id: build-app
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
-          sdk-channel: ${{ matrix.sdk-channel }}
-      - name: Upload app artifacts
+          python-version: "3.12"
+
+      # ufbt is driven directly rather than via the marketplace action so the
+      # per-app working directory is explicit and the same command runs locally.
+      - name: Install ufbt
+        run: pipx install ufbt
+
+      - name: Fetch SDK (${{ matrix.sdk-channel }})
+        run: ufbt update --channel=${{ matrix.sdk-channel }}
+
+      - name: Build ${{ matrix.app }}
+        working-directory: apps/${{ matrix.app }}
+        run: ufbt
+
+      - name: Upload .fap
         uses: actions/upload-artifact@v4
         with:
-          # See ufbt action docs for other output variables
-          name: ${{ github.event.repository.name }}-${{ steps.build-app.outputs.suffix }}
-          path: ${{ steps.build-app.outputs.fap-artifacts }}
+          name: ${{ matrix.app }}-${{ matrix.sdk-channel }}
+          path: apps/${{ matrix.app }}/dist/*.fap
+          if-no-files-found: error

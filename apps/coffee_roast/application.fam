@@ -5,12 +5,12 @@ App(
     name="Coffee Roast",
     apptype=FlipperAppType.EXTERNAL,
     entry_point="coffee_roast_app",
-    stack_size=2 * 1024,
+    stack_size=4 * 1024,
     fap_category="Tools",
     fap_version="0.1",
     fap_icon="coffee_roast.png",  # 10x10 1-bit PNG
-    fap_description="Live coffee roasting temperature dashboard with timeline graph",
+    fap_description="Popcorn-popper coffee roast monitor: K-type probe, rate of rise, DTR, CSV log",
     fap_author="Erick Santana",
-    fap_weburl="https://github.com/erickZatlas/flipper-coffee-roast",
+    fap_weburl="https://github.com/erickZatlas/flipper-apps",
     fap_icon_assets="images",
 )
