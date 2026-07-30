@@ -1,21 +1,23 @@
-# Build output
+# --- Device state and third-party blobs. Never commit these. ---
+# The repo root doubles as the local Flipper workspace, so these directories sit
+# inside the tree. backup/ holds internal-memory dumps from the device itself.
+backup/
+firmware/
+tools/
+update.log
+*.tgz
+*.AppImage
+*.dfu
+
+# --- Build output ---
 dist/
 build/
 *.fap
 *.elf
 *.o
 
-# ufbt / editor scratch — compile_commands.json embeds absolute local paths
+# --- ufbt / editor scratch ---
+# compile_commands.json embeds absolute local paths.
 .vscode/
 .ufbt/
 compile_commands.json
-
-# Never commit device state or firmware blobs.
-# These live outside the repo tree by design; belt-and-braces in case that changes.
-backup/
-firmware/
-tools/
-*.tgz
-*.AppImage
-*.dfu
-update.log

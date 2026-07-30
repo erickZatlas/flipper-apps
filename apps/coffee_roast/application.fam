@@ -11,6 +11,6 @@ App(
     fap_icon="coffee_roast.png",  # 10x10 1-bit PNG
     fap_description="Live coffee roasting temperature dashboard with timeline graph",
     fap_author="Erick Santana",
-    fap_weburl="https://github.com/erickZatlas/flipper-coffee-roast",
+    fap_weburl="https://github.com/erickZatlas/flipper-apps",
     fap_icon_assets="images",
 )

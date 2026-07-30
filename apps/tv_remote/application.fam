@@ -1,0 +1,16 @@
+# For details & more options, see documentation/AppManifests.md in firmware repo
+
+App(
+    appid="tv_remote",
+    name="TV D-Pad Remote",
+    apptype=FlipperAppType.EXTERNAL,
+    entry_point="tv_remote_app",
+    stack_size=4 * 1024,
+    fap_category="Infrared",
+    fap_version="0.1",
+    fap_icon="tv_remote.png",  # 10x10 1-bit PNG
+    fap_description="Maps the Flipper D-pad to any TV's navigation buttons via a saved .ir remote",
+    fap_author="Erick Santana",
+    fap_weburl="https://github.com/erickZatlas/flipper-apps",
+    fap_icon_assets="images",
+)
