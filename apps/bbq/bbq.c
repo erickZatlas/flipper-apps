@@ -49,6 +49,9 @@
 
 #define ALARM_REPEAT_S 30U
 
+/** How long the "hold Back to exit" hint stays up after a short Back press. */
+#define HINT_MS 2000U
+
 #define GRAPH_MIN_C 0.0f
 #define GRAPH_MAX_C 140.0f
 #define GRAPH_X     2
@@ -123,6 +126,11 @@ typedef struct {
     size_t graph_count;
     uint32_t graph_period_s;
     uint32_t last_graph_s;
+
+    /* Short Back is inert mid-cook, so it has to say so. An unresponsive-looking
+     * button is indistinguishable from a hung app. */
+    bool hint_shown;
+    uint32_t hint_tick;
 
     uint8_t alarms;
     uint8_t alarms_silenced;
@@ -357,13 +365,16 @@ static void bbq_draw_monitor(Canvas* canvas, const BbqApp* app) {
     char right[28];
 
     if(app->state == CookIdle) {
-        snprintf(left, sizeof(left), "OK: start");
+        snprintf(left, sizeof(left), "OK: start  Back: exit");
         snprintf(
             right,
             sizeof(right),
             "target %.0f%c",
             (double)bbq_display_temp(app, app->target_meat_c),
             bbq_unit_char(app));
+    } else if(app->hint_shown && (furi_get_tick() - app->hint_tick) < furi_ms_to_ticks(HINT_MS)) {
+        bbq_format_hhmm(app->elapsed_s, left, sizeof(left));
+        snprintf(right, sizeof(right), "hold Back to exit");
     } else {
         bbq_format_hhmm(app->elapsed_s, left, sizeof(left));
         const uint8_t active = app->alarms & (uint8_t)~app->alarms_silenced;
@@ -584,9 +595,14 @@ static bool bbq_handle_input(BbqApp* app, const InputEvent* event) {
         furi_mutex_release(app->mutex);
         break;
     case InputKeyBack:
-        /* Short Back only leaves when idle; a running cook needs a hold, so it
-         * can't be ended by fumbling the device in a pocket. */
+        /* Short Back only leaves when idle; a running cook needs a hold, so 12
+         * hours can't be lost to the device being fumbled in a pocket. It still
+         * has to say so rather than appear dead. */
         if(app->state == CookIdle) return false;
+        furi_mutex_acquire(app->mutex, FuriWaitForever);
+        app->hint_shown = true;
+        app->hint_tick = furi_get_tick();
+        furi_mutex_release(app->mutex);
         break;
     default:
         break;
@@ -658,6 +674,8 @@ static BbqApp* bbq_app_alloc(void) {
     app->alarms_silenced = 0;
     app->last_alarm_s = 0;
     app->stalled = false;
+    app->hint_shown = false;
+    app->hint_tick = 0;
     memset(&app->pit_reading, 0, sizeof(app->pit_reading));
     memset(&app->meat_reading, 0, sizeof(app->meat_reading));
 

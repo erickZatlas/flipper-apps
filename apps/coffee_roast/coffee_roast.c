@@ -55,6 +55,9 @@
 
 #define NO_MARK ((size_t)-1)
 
+/** How long the "hold Back to exit" hint stays up after a short Back press. */
+#define HINT_MS 2000U
+
 typedef enum {
     RoastIdle,
     RoastRunning,
@@ -82,6 +85,11 @@ typedef struct {
     size_t second_crack;
 
     bool log_failed; /**< Logging is best-effort; surface it but keep roasting. */
+
+    /* Short Back is inert mid-roast, so it has to say so. An unresponsive-looking
+     * button is indistinguishable from a hung app. */
+    bool hint_shown;
+    uint32_t hint_tick;
 } RoastApp;
 
 /* --------------------------------------------------------------- roast maths */
@@ -220,7 +228,7 @@ static void roast_draw_idle(Canvas* canvas, const RoastApp* app) {
         canvas_draw_str(canvas, 2, 38, line);
     }
 
-    canvas_draw_str(canvas, 2, 62, "OK: start roast");
+    canvas_draw_str(canvas, 2, 62, "OK: start   Back: exit");
 }
 
 static void roast_draw_running(Canvas* canvas, const RoastApp* app) {
@@ -263,6 +271,17 @@ static void roast_draw_running(Canvas* canvas, const RoastApp* app) {
     }
 
     roast_draw_graph(canvas, app);
+
+    /* Overlay the exit hint on the bottom of the plot rather than reserving a
+     * permanent row: the graph needs the height more than the hint does. */
+    if(app->hint_shown && (furi_get_tick() - app->hint_tick) < furi_ms_to_ticks(HINT_MS)) {
+        canvas_draw_box(canvas, GRAPH_X, GRAPH_Y + GRAPH_H - 11, GRAPH_W, 11);
+        canvas_set_color(canvas, ColorWhite);
+        canvas_set_font(canvas, FontSecondary);
+        canvas_draw_str_aligned(
+            canvas, 64, GRAPH_Y + GRAPH_H - 3, AlignCenter, AlignBottom, "Hold Back to exit");
+        canvas_set_color(canvas, ColorBlack);
+    }
 }
 
 static void roast_draw_done(Canvas* canvas, const RoastApp* app) {
@@ -391,10 +410,17 @@ static bool roast_handle_input(RoastApp* app, const InputEvent* event) {
         break;
 
     case RoastRunning:
-        /* Short Back is deliberately inert while roasting. Four minutes is too
-         * short to recover from fumbling out of the app; exit needs a hold. */
         if(event->key == InputKeyOk) roast_mark(app);
         if(event->key == InputKeyRight) roast_finish(app, "DROP");
+        /* Short Back doesn't exit mid-roast - four minutes is too short to
+         * recover from fumbling out - but it must say so rather than appear
+         * dead. */
+        if(event->key == InputKeyBack) {
+            furi_mutex_acquire(app->mutex, FuriWaitForever);
+            app->hint_shown = true;
+            app->hint_tick = furi_get_tick();
+            furi_mutex_release(app->mutex);
+        }
         break;
 
     case RoastDone:
@@ -459,6 +485,8 @@ static RoastApp* roast_app_alloc(void) {
     app->second_crack = NO_MARK;
     app->log = NULL;
     app->log_failed = false;
+    app->hint_shown = false;
+    app->hint_tick = 0;
     memset(&app->latest, 0, sizeof(app->latest));
 
     app->mutex = furi_mutex_alloc(FuriMutexTypeNormal);
