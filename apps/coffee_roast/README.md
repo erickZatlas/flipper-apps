@@ -1,114 +1,165 @@
-# Coffee Roasting Temperature Dashboard — Flipper Zero
+# Coffee Roast
 
-A Flipper Zero application that samples temperature once per second and displays a live
-roast dashboard: elapsed timer, current reading, and a scrolling line graph of recent
-history.
+Roast monitor for a popcorn-popper coffee roaster. Samples a K-type thermocouple
+at 4 Hz and shows temperature, rate of rise, development time ratio, and a live
+roast curve — then logs the whole roast to CSV so you can repeat it.
 
-Built for monitoring coffee roast curves (including in a modified popcorn machine), but
-it's a general-purpose temperature logger.
+Builds and runs on **firmware 1.4.3 / API 87.1**.
 
-![build](https://github.com/erickZatlas/flipper-coffee-roast/actions/workflows/build.yml/badge.svg)
+## Why a thermocouple and not a DS18B20
 
-## Status
+An air-popper roast, per
+[The Captain's Coffee guide](https://thecaptainscoffee.com/pages/roasting-coffee-in-a-popcorn-popper):
 
-Builds and runs on **firmware 1.4.3 / API 87.1**, verified on hardware.
+| Stage | Time | Temperature |
+| --- | --- | --- |
+| Drying | ~1 min | mid-200s °F (~120 °C) |
+| First crack | 2.5–3 min | 360–370 °F (182–188 °C) |
+| Second crack | ~4 min | 420–430 °F (216–221 °C) |
 
-This is a working prototype, not a finished instrument. The sensor path currently
-implemented is **DS18B20 (1-Wire)**, which tops out at **125 °C** — well below roast
-temperatures (~200–230 °C). The K-type thermocouple path that makes it actually useful
-for roasting is not written yet; see [Roadmap](#roadmap).
+A DS18B20 tops out at **125 °C** — it saturates during the *drying phase*, before
+anything interesting happens. It is not marginal for coffee roasting, it is
+unusable. A K-type thermocouple reads to ~1260 °C.
 
 ## Hardware
 
-### Currently implemented — DS18B20 (1-Wire)
+MAX31855 K-type thermocouple amplifier on the external SPI bus.
 
-| Signal | Flipper pin |
+| MAX31855 | Flipper pin |
 | --- | --- |
-| Data | 17 (`gpio_ibutton`) |
-| VCC | 1 (5 V, enabled via OTG) |
-| GND | 8/11/18 |
-
-Change `THERMO_GPIO_PIN` to use a different pin. Valid choices: `gpio_ext_pc0`,
-`gpio_ext_pc1`, `gpio_ext_pc3`, `gpio_ext_pb2`, `gpio_ext_pb3`, `gpio_ext_pa4`,
-`gpio_ext_pa6`, `gpio_ext_pa7`, `gpio_ibutton`.
-
-### Planned — K-type thermocouple + MAX31855 (SPI)
+| VIN | **9 (3V3)** |
+| GND | 8 / 11 / 18 |
+| SCK | 5 (PB3) |
+| SO / MISO | 3 (PA6) |
+| CS | 2 (PA4) |
 
 > [!WARNING]
-> The current code calls `power_enable_otg(..., true)`, which puts **5 V on pin 1**.
-> That's safe for the DS18B20, which is 5 V-tolerant. The **MAX31855 is not** — it is a
-> strictly 3.0–3.6 V part. Powering a bare MAX31855 from 5 V will destroy it.
->
-> For the thermocouple build, power from **3V3 (pin 9)** and remove the
-> `power_enable_otg` calls. Flipper GPIO is 3.3 V, so no level shifting is needed.
->
-> Adafruit's MAX31855 breakout includes a 3.3 V regulator and is 5 V-safe; bare modules
-> usually are not. Check yours before wiring.
+> **Power from 3V3 (pin 9), never 5 V OTG (pin 1).** The MAX31855 is a strictly
+> 3.0–3.6 V part; 5 V will destroy a bare module. Adafruit's breakout has a
+> regulator and is 5 V-safe, most bare modules are not. Flipper GPIO is 3.3 V, so
+> no level shifting is needed. This app does not enable OTG.
 
-A K-type thermocouple reads to ~1260 °C, which covers roasting with plenty of headroom.
-The MAX31855 amplifies the thermocouple's millivolt output, performs cold-junction
-compensation, and exposes a digital reading over SPI.
+> [!IMPORTANT]
+> **Keep the MAX31855 board at ambient temperature.** It cold-junction
+> compensates against its own die, so mounting it in the popper's exhaust skews
+> every reading. Only the thermocouple goes near the heat.
 
-## Build
+### Probe choice matters more than you'd think
 
-Requires [ufbt](https://github.com/flipperdevices/flipperzero-ufbt):
+Use a **fine-gauge (26–30 AWG) exposed-junction** or ~1 mm sheathed K-type. The
+whole roast is 4–5 minutes and second crack lands only 60–90 s after first
+crack; a chunky 3 mm sheathed probe lags 10–20 s and will show you first crack
+when you're already into second.
 
-```bash
-pipx install ufbt
-ufbt                # build -> dist/coffee_roast.fap
-ufbt launch         # build, install to /ext/apps/Examples/, and run
-ufbt cli            # attach to the Flipper serial console
-```
-
-`ufbt` fetches the SDK matching your firmware channel, so build against the release
-channel if your Flipper is on a release build.
+Placement for a side-vent air popper: through the chaff lid into the **fluidized
+bean stream**, clear of the chamber wall and the element — wall temperature reads
+far hotter than the beans.
 
 ## Controls
 
 | Key | Action |
 | --- | --- |
-| Back | Exit |
+| OK | Start roast → mark **first crack** → mark **second crack** |
+| → | Drop (finish roast) |
+| Back (hold) | Exit |
 
-## Known limitations
+Short Back is deliberately inert while roasting — four minutes is too short to
+recover from fumbling out of the app.
 
-These are real and worth understanding before relying on the output:
+## Reading the screen
 
-- **The graph only retains ~2 minutes.** `MAX_RECORDS` is 120 at 1 sample/second, while a
-  roast runs 10–15 minutes. Older samples are discarded and nothing is persisted, so you
-  cannot review or compare a full roast curve.
-- **No fault detection.** The DS18B20 path reports CRC failures as "no device", but there
-  is no thermocouple fault handling (open circuit, short to GND, short to VCC). A probe
-  that works loose mid-roast will read a plausible-looking temperature rather than an error.
-- **`free(context)` is missing** in the teardown path, leaking ~540 bytes per launch.
-- **Unsynchronised sample buffer.** The reader thread writes `temperature_records` /
-  `record_count` while the GUI draw callback reads them, with no mutex. The array is fixed
-  size and the count is monotonic, so this cannot read out of bounds — it shows up as a
-  transient graph glitch, not a crash. A mutex or a snapshot would make it correct.
-- **Autoscaling amplifies noise.** The graph scales to the min/max of the visible window,
-  so early-roast sensor jitter gets stretched to full height. A fixed 0–250 °C scale reads
-  better for roasting.
+```
+ 2:47                      RoR +14.2
+ 218.5C                  FC+0:32 14%
+ +--------------------------------+
+ |                          ......|   <- dotted lines at 182 C and 216 C
+ |                     .....      |
+ |            .........           |
+ +--------------------------------+
+```
 
-## Roadmap
+- **RoR** — rate of rise in °C/min over a trailing 30 s window, not
+  sample-to-sample, which would be dominated by sensor noise. Roasting is managed
+  by keeping RoR declining smoothly.
+- **FC+m:ss and %** — time since first crack, and **development time ratio** (the
+  share of the roast after first crack). DTR is what makes a drop repeatable
+  across batches.
+- **Graph** — fixed scale 50–240 °C with dotted reference lines at the two crack
+  temperatures. Fixed rather than autoscaled: autoscaling stretches early-roast
+  jitter to full height. The series is strided so a full 12-minute roast always
+  fits the plot width.
 
-- [ ] MAX31855 SPI driver — 32-bit read, 14-bit signed temperature at 0.25 °C/LSB, plus
-      decoding the open-circuit / SCG / SCV fault bits
-- [ ] Larger history buffer with decimation, sized for a full roast
-- [ ] CSV logging to `/ext` so roast curves can be reviewed and compared
-- [ ] Fixed-scale graph option with axis labels
-- [ ] First-crack / milestone markers
+Cracks are marked **by button, not by threshold** — you hear the crack, and bean
+mass and airflow shift the temperatures between batches, so a threshold would
+fire at the wrong moment.
 
-## API notes
+## Fault handling
 
-Adapted from `example_thermo` in the Flipper Zero firmware tree. Two changes were needed
-to build against API 87 (firmware 1.4.3), for anyone porting older Flipper example code:
+If the thermocouple goes open-circuit, shorts to GND or VCC, or isn't connected,
+the display shows `! FAULT` with the reason **instead of a temperature**, and the
+faulted sample never enters the series, the graph, or the roast curve.
 
-| Old | New | Why |
-| --- | --- | --- |
-| `canvas_draw_rect(...)` | `canvas_draw_frame(...)` | `canvas_draw_rect` was removed. Note gcc suggests `canvas_draw_rbox`, which is a *filled, rounded* box — not equivalent. |
-| `snprintf(..., temp)` | `snprintf(..., (double)temp)` | The firmware builds with `-Werror=double-promotion`, so implicit `float`→`double` promotion in varargs is an error. |
+This is deliberate: a probe working loose mid-roast has to read as an error. The
+failure mode to avoid is a plausible-looking number that quietly ruins a batch.
 
-## License
+"No sensor - check wiring" is distinguished from a real probe fault — an
+undriven MISO line reads as all-zeros or all-ones, which means no device rather
+than a bad thermocouple.
 
-GPL-3.0. Derived from
-[flipperzero-firmware](https://github.com/flipperdevices/flipperzero-firmware), which is
-GPL-3.0 licensed.
+## Logging
+
+Each roast writes `/ext/apps_data/coffee_roast/roast_NNN.csv`:
+
+```csv
+t_seconds,bean_c,internal_c,ror_c_per_min,event
+0.25,24.50,23.75,0.00,
+...
+165.00,183.25,26.50,14.80,FIRST_CRACK
+...
+268.50,219.75,27.00,9.20,DROP
+```
+
+Events recorded: `FIRST_CRACK`, `SECOND_CRACK`, `DROP`, `FAULT`. Logging is
+best-effort — if the file can't be created the roast continues and the Done
+screen says so.
+
+## Roast levels
+
+From the guide, by where you stop:
+
+| Level | Stop at |
+| --- | --- |
+| Full City | early into second crack |
+| Full City+ | a little further in |
+| Vienna | rolling second crack ("machine gun" pops) |
+| French | seconds beyond Vienna |
+
+Batch size 3–4 oz (85–113 g), best results at 3 oz. Beans keep roasting after you
+stop, so cool them fast.
+
+## Safety
+
+- **Don't remove the popper's thermal fuse.** It's the only protection against
+  the element running away on a ~1400 W appliance full of flammable chaff. The
+  guide correctly recommends no modifications.
+- **Let the popper cool fully between batches** — they aren't designed for
+  repeated high-heat cycles and you'll cook the motor or element.
+- **Never run it unattended**, and roast outside: chaff goes everywhere and
+  second-crack smoke is substantial.
+- Keep the Flipper itself out of the hot exhaust; only the thermocouple wire
+  belongs near heat.
+
+## Build
+
+```bash
+ufbt          # -> dist/coffee_roast.fap
+ufbt launch   # build, install, run
+```
+
+## Still open
+
+- No audible/haptic alarm on reaching a reference temperature. The Flipper has a
+  speaker, vibration motor and LED; worth wiring up for the drying-phase and
+  first-crack windows.
+- Stall/plateau detection.
+- No on-device review of past roasts — pull the CSVs off the SD card.

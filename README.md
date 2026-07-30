@@ -11,7 +11,7 @@ All apps build and run against **firmware 1.4.3 / API 87.1**, verified on hardwa
 
 | App | What it does | Status |
 | --- | --- | --- |
-| [`coffee_roast`](apps/coffee_roast) | Live coffee roasting temperature dashboard with a scrolling timeline graph | Prototype — 1-Wire sensor path only, see its README |
+| [`coffee_roast`](apps/coffee_roast) | Popcorn-popper roast monitor — K-type probe, rate of rise, development time ratio, CSV logging | Working, needs a MAX31855 |
 | [`marquee`](apps/marquee) | Scrolling marquee message, tuned for this LCD's slow pixel response | Working |
 | [`tv_remote`](apps/tv_remote) | Maps the Flipper's D-pad to any TV's navigation buttons via a saved `.ir` remote | Working, needs a learned remote |
 
